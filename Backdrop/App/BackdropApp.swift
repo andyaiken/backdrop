@@ -23,14 +23,29 @@ enum BackdropMain {
 /// AppKit, Quit saves and closes the show, and the projector with it, before
 /// it asks the app delegate whether to quit at all, which is too late to ask.
 final class BackdropApplication: NSApplication {
+    /// From a Quit going ahead until AppKit hands back, which it does only
+    /// if the quit is cancelled.
+    private var isQuitting = false
+
     override func terminate(_ sender: Any?) {
+        // Quitting saves and closes the show, and a show closing quits (see
+        // DocumentController). That second Quit arrives while AppKit is still
+        // waiting on the first, and would leave it waiting for ever, with the
+        // windows gone and the app still running.
+        guard !isQuitting else { return }
         guard let delegate = delegate as? AppDelegate else {
-            super.terminate(sender)
+            quit(sender)
             return
         }
-        delegate.confirmQuit { quit in
-            if quit { super.terminate(sender) }
+        delegate.confirmQuit { [self] quit in
+            if quit { self.quit(sender) }
         }
+    }
+
+    private func quit(_ sender: Any?) {
+        isQuitting = true
+        super.terminate(sender)
+        isQuitting = false
     }
 }
 

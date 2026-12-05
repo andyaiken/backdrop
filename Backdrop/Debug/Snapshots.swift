@@ -17,9 +17,11 @@ enum Snapshots {
         // A video cue with no clip after cue 1, to show the standby panel's
         // armed line when it stands by.
         show.cues.insert(Cue(number: "1.5", content: .video(VideoContent(text: "CRYPTEX", sub: "REVEAL", src: "media/cryptex.mov"))), at: 1)
-        // Two transitions of their own: a snap into the first blank, and a
-        // slower fade into the second picture.
+        // Transitions of their own: a snap into the first blank, a slide
+        // projector into the second place, and a slower fade into the second
+        // picture.
         show.cues[3].transition = Transition(style: .snap)
+        show.cues[4].transition = Transition(style: .slide)
         show.cues[5].transition = Transition(fadeMs: 1200)
         // And a timed continue, on the cue the editor shows.
         show.cues[4].continueMode = .after(ms: 5000)
@@ -75,6 +77,8 @@ enum Snapshots {
         // Stage setup.
         console.cueList.onTransitionClick(controller.show.cues[5].id)
         save(console, "console-edit-transition", to: directory)
+        console.cueList.onTransitionClick(controller.show.cues[4].id)
+        save(console, "console-edit-transition-slide", to: directory)
         console.showStageSetup()
         save(console, "console-show-settings", to: directory)
         console.cueList.onClick(controller.show.cues[5].id)
@@ -266,6 +270,7 @@ enum Snapshots {
         booth(to: directory)
         studio(to: directory)
         wordmark(to: directory)
+        stageSlide(to: directory)
         exit(0)
     }
 
@@ -451,6 +456,9 @@ enum Snapshots {
         }
         console.cueList.onTransitionClick(ids[1])
         saveVariants(console, "studio-transition", to: directory)
+        _ = controller.edit("Slide") { $0.cues[3].transition = Transition(style: .slide) }
+        console.cueList.onTransitionClick(ids[3])
+        saveVariants(console, "studio-transition-slide", to: directory)
         console.cueList.onClick(ids[1])
         console.setStageSetup(true)
         controller.setGeometry(Geometry(width: 62, height: 62, across: 10, down: -3))
@@ -507,6 +515,45 @@ enum Snapshots {
             window.contentView = nil
         }
         GalleryPreview.forceReduceMotion = false
+    }
+
+    /// The stage alone, partway through a slide projector's change from a
+    /// title to a text cue: the old slide half gone, the lamp on its own,
+    /// and the new slide half in. Side by side in `stage-slide.png`.
+    private static func stageSlide(to directory: String) {
+        let runner = StageRunner(renderers: [.title: TitleRenderer(), .text: TextRenderer()])
+        let size = CGSize(width: 640, height: 360), gap: CGFloat = 16
+        let surface = SurfaceLayer(role: .live)
+        surface.contentsScale = 1
+        surface.frame = CGRect(origin: .zero, size: size)
+        runner.attach(surface)
+        let old = Cue(number: "4", content: .title(TitleContent(text: "SAINT-SULPICE", sub: "PARIS", key: "ROSELINE")))
+        let new = Cue(number: "5", content: .text(TextContent(text: "Six weeks later")))
+        runner.load(old, show: ShowSettings(), presentation: .settled, at: 0)
+        runner.change(to: new, show: ShowSettings(), transition: Transition(style: .slide, fadeMs: 1000), at: 10)
+        // Half out; the lamp's beat; half in. Each slide takes a second.
+        let moments = [10.5, 10 + 1 + StageRunner.lampBeat / 2, 10 + 1 + StageRunner.lampBeat + 0.5]
+        let width = Int(size.width) * moments.count + Int(gap) * (moments.count + 1)
+        guard let context = CGContext(data: nil, width: width, height: Int(size.height + gap * 2), bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        context.setFillColor(CGColor(gray: 0.22, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: Int(size.height + gap * 2)))
+        func display(_ layer: CALayer) {
+            layer.displayIfNeeded()
+            layer.sublayers?.forEach(display)
+        }
+        for (i, time) in moments.enumerated() {
+            _ = runner.tick(at: time)
+            display(surface)
+            context.saveGState()
+            context.translateBy(x: gap + CGFloat(i) * (size.width + gap), y: gap)
+            surface.render(in: context)
+            context.restoreGState()
+        }
+        guard let image = context.makeImage() else { return }
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+            .write(to: URL(fileURLWithPath: directory).appendingPathComponent("stage-slide.png"))
     }
 
     /// The sheet offered after a crash, on its own.

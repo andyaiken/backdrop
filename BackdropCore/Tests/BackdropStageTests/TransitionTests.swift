@@ -72,6 +72,46 @@ struct TransitionTests {
         #expect(runner.cue == b && live.curtain == 1)
     }
 
+    let slide = Transition(style: .slide, fadeMs: 500)
+
+    @Test("A slide: the old picture goes off left over the lamp, then the new cue slides in and starts as it moves")
+    func slideProjector() {
+        let a = titleCue("A"), b = titleCue("B")
+        runner.load(a, show: ShowSettings(), presentation: .settled, at: 0)
+        runner.change(to: b, show: ShowSettings(), transition: slide, at: 10)
+        #expect(runner.cue == a && live.dissolve == 1 && live.curtain == 0, "the old picture held, never dark")
+        #expect(live.slide == SurfaceLayer.Slide(lamp: 1, incoming: 1) && preview.slide == live.slide)
+        _ = runner.tick(at: 10.25)
+        #expect(close(live.slide.outgoing, 0.5) && live.slide.lamp == 1)
+        #expect(runner.tick(at: 10.25) == nil, "a cue on its way off doesn't settle")
+        _ = runner.tick(at: 10.6)
+        #expect(runner.cue == a && live.dissolve == 0 && live.slide == SurfaceLayer.Slide(lamp: 1, incoming: 1), "only the lamp")
+        _ = runner.tick(at: 10.9)
+        #expect(runner.cue == b && runner.startedAt == 10.8, "up as the lamp's beat ends")
+        #expect(close(live.slide.incoming, 1 - TransitionTimingCheck.eased(0.2)) && live.slide.lamp == 1)
+        _ = runner.tick(at: 11.3)
+        #expect(live.slide == SurfaceLayer.Slide() && !runner.isChanging)
+    }
+
+    @Test("A slide onto an empty stage goes straight to the lamp")
+    func slideFromNothing() {
+        let a = titleCue("A")
+        runner.change(to: a, show: ShowSettings(), transition: slide, at: 10)
+        #expect(runner.cue == nil && live.slide.lamp == 1 && live.dissolve == 0)
+        _ = runner.tick(at: 10.3)
+        #expect(runner.cue == a && runner.startedAt == 10.3)
+    }
+
+    @Test("A snap during a slide clears the lamp")
+    func snapDuringSlide() {
+        let a = titleCue("A"), b = titleCue("B"), c = titleCue("C")
+        runner.load(a, show: ShowSettings(), presentation: .settled, at: 0)
+        runner.change(to: b, show: ShowSettings(), transition: slide, at: 10)
+        _ = runner.tick(at: 10.6)
+        runner.change(to: c, show: ShowSettings(), transition: snap, at: 10.6)
+        #expect(runner.cue == c && live.slide == SurfaceLayer.Slide() && !runner.isChanging)
+    }
+
     let cross = Transition(style: .crossfade, fadeMs: 500)
 
     @Test("A crossfade puts the new cue up at once, with the old one fading out over it")

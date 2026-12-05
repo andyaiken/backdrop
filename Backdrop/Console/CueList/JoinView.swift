@@ -112,7 +112,8 @@ final class JoinView: NSView {
     }
 
     /// The transition's style, small: a hard split for a snap, grey to black
-    /// to grey for a fade, a blend for a crossfade, a slanted split for a wipe.
+    /// to grey for a fade, a blend for a crossfade, a slanted split for a wipe, a slide coming
+    /// in over the lamp for a slide projector.
     private func drawGlyph(in rect: NSRect) {
         let light = NSColor(white: 0.62, alpha: 1), dark = NSColor(white: 0.12, alpha: 1)
         let shape = NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2)
@@ -139,6 +140,11 @@ final class JoinView: NSView {
             slant.close()
             light.setFill()
             slant.fill()
+        case .slide:
+            NSColor(srgbRed: 0.93, green: 0.74, blue: 0.42, alpha: 1).setFill()
+            rect.fill()
+            light.setFill()
+            NSRect(x: rect.minX, y: rect.minY, width: rect.width / 2 - 1, height: rect.height).fill()
         }
         NSGraphicsContext.restoreGraphicsState()
         room.line.setStroke()

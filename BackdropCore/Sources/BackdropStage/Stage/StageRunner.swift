@@ -29,7 +29,7 @@ public final class StageRunner {
     /// A change of cue under way: the curtain coming down over the old cue,
     /// or going up on the new one.
     private struct Change {
-        enum Phase { case out, into, dissolve }
+        enum Phase { case out, into, dissolve, slideOut, lamp, slideIn }
         var phase: Phase
         /// When this phase began, and where the curtain was then.
         var start: Double
@@ -52,6 +52,15 @@ public final class StageRunner {
     private var dissolve = 0.0 {
         didSet { for s in surfaces { s.dissolve = dissolve } }
     }
+
+    /// A slide projector's change, on every surface.
+    private var slide = SurfaceLayer.Slide() {
+        didSet { for s in surfaces { s.slide = slide } }
+    }
+
+    /// How long the lamp shines on its own between slides, as a share of
+    /// the slide length.
+    public static let lampBeat = 0.6
 
     /// Whether a change of cue is still fading.
     public var isChanging: Bool { change != nil }
@@ -95,6 +104,7 @@ public final class StageRunner {
         surface.updateInset()
         surface.setBlackout(blackout, animated: false)
         surface.curtain = curtain
+        surface.slide = slide
         for (kind, renderer) in renderers {
             renderer.mount(on: surface)
             renderer.setVisible(kind == cue?.kind, on: surface)
@@ -126,6 +136,8 @@ public final class StageRunner {
             dissolveInto(cue, show: show, at: time, seconds: transition.fadeSeconds, step: step)
         case .wipe where self.cue != nil:
             dissolveInto(cue, show: show, at: time, seconds: transition.fadeSeconds, step: step, wipeFrom: transition.wipeFrom)
+        case .slide:
+            slideInto(cue, show: show, at: time, seconds: transition.fadeSeconds, step: step)
         case .fade, .crossfade, .wipe:
             if self.cue == nil {
                 // Nothing to fade out, so straight up from black.
@@ -148,20 +160,44 @@ public final class StageRunner {
     /// instead of faded: `wipeFrom` is where the new cue starts to show.
     private func dissolveInto(_ cue: Cue, show: ShowSettings, at time: Double, seconds: Double, step: Int?,
                               wipeFrom: WipeEdge? = nil) {
-        let old = self.cue.flatMap { renderers[$0.kind] as? Snapshots }
-        // Taken before anything is wiped, and with any fade or crossfade
-        // already under way in it, so a quick second GO dissolves from what
-        // the audience was looking at.
-        let images = surfaces.map { s -> CGImage? in
-            let scale = max(s.contentsScale, 1)
-            let size = CGSize(width: s.inset.bounds.width * scale, height: s.inset.bounds.height * scale)
-            return s.snapshot(replacing: change == nil ? old?.snapshot(size: size) : nil)
-        }
+        let images = stageImages()
         put(cue, show: show, presentation: .run, at: time, step: step)
         curtain = 0
         for (s, image) in zip(surfaces, images) { s.startDissolve(from: image, wipingFrom: wipeFrom) }
         dissolve = 1
         change = Change(phase: .dissolve, start: time, from: 1, seconds: seconds)
+    }
+
+    /// The stage as each surface shows it now. Taken before anything is
+    /// wiped, and with any fade or crossfade already under way in it, so a
+    /// quick second GO changes from what the audience was looking at.
+    private func stageImages() -> [CGImage?] {
+        let old = cue.flatMap { renderers[$0.kind] as? Snapshots }
+        return surfaces.map { s -> CGImage? in
+            let scale = max(s.contentsScale, 1)
+            let size = CGSize(width: s.inset.bounds.width * scale, height: s.inset.bounds.height * scale)
+            return s.snapshot(replacing: change == nil ? old?.snapshot(size: size) : nil)
+        }
+    }
+
+    /// A slide projector: the stage as it stands is photographed and pushed
+    /// off to the left, with the live cue pushed off with it, out of sight,
+    /// leaving the lamp. After a beat of lamp the new cue goes up, off to
+    /// the left, and slides in, its clock starting as it starts to move.
+    /// With nothing on stage, the lamp comes straight on.
+    private func slideInto(_ cue: Cue, show: ShowSettings, at time: Double, seconds: Double, step: Int?) {
+        let next = (cue: cue, show: show, step: step)
+        let images = self.cue == nil ? [] : stageImages()
+        curtain = 0
+        dissolve = 0
+        slide = SurfaceLayer.Slide(lamp: 1, incoming: 1)
+        guard !images.isEmpty else {
+            change = Change(phase: .lamp, start: time, from: 0, seconds: seconds, next: next)
+            return
+        }
+        for (s, image) in zip(surfaces, images) { s.startDissolve(from: image) }
+        dissolve = 1
+        change = Change(phase: .slideOut, start: time, from: 0, seconds: seconds, next: next)
     }
 
     /// Puts a cue on stage at once, with no transition. `.run` starts it from
@@ -182,6 +218,7 @@ public final class StageRunner {
 
     private func put(_ cue: Cue, show: ShowSettings, presentation: Playhead.Fire.Presentation, at time: Double, step: Int?) {
         dissolve = 0
+        slide = SurfaceLayer.Slide()
         // Every renderer is wiped on every surface, not just the incoming one.
         for (kind, renderer) in renderers {
             for surface in surfaces {
@@ -274,6 +311,7 @@ public final class StageRunner {
         change = nil
         curtain = 0
         dissolve = 0
+        slide = SurfaceLayer.Slide()
         for renderer in renderers.values {
             for surface in surfaces {
                 renderer.clear(surface)
@@ -301,7 +339,7 @@ public final class StageRunner {
         advanceChange(to: time)
         if isRunning { paint(at: time) }
         // A cue on its way off doesn't settle: nothing should continue from it now.
-        if change?.phase == .out { settlePending = false }
+        if let phase = change?.phase, [.out, .slideOut, .lamp].contains(phase) { settlePending = false }
         guard settlePending, let cue else { return nil }
         settlePending = false
         return cue.id
@@ -328,6 +366,31 @@ public final class StageRunner {
             let done = length > 0 ? min(1, max(0, (time - change.start) / length)) : 1
             dissolve = change.from * (1 - Self.ease(done))
             if done >= 1 { self.change = nil }
+        case .slideOut:
+            let done = change.seconds > 0 ? min(1, max(0, (time - change.start) / change.seconds)) : 1
+            slide.outgoing = Self.ease(done)
+            guard done >= 1 else { return }
+            // Gone: only the lamp now.
+            dissolve = 0
+            slide.outgoing = 0
+            self.change = Change(phase: .lamp, start: change.start + change.seconds, from: 0,
+                                 seconds: change.seconds, next: change.next)
+            advanceChange(to: time)
+        case .lamp:
+            let length = change.seconds * Self.lampBeat
+            guard time - change.start >= length, let next = change.next else { return }
+            let start = change.start + length
+            put(next.cue, show: next.show, presentation: .run, at: start, step: next.step)
+            slide = SurfaceLayer.Slide(lamp: 1, incoming: 1)
+            self.change = Change(phase: .slideIn, start: start, from: 0, seconds: change.seconds)
+            advanceChange(to: time)
+        case .slideIn:
+            let done = change.seconds > 0 ? min(1, max(0, (time - change.start) / change.seconds)) : 1
+            slide.incoming = 1 - Self.ease(done)
+            if done >= 1 {
+                slide = SurfaceLayer.Slide()
+                self.change = nil
+            }
         }
     }
 

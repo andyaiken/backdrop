@@ -98,8 +98,8 @@ struct StageRunnerTests {
     func detach() {
         runner.load(titleCue("THE LOUVRE"), show: ShowSettings(), presentation: .run, at: 0)
         runner.detach(live)
-        // Only the surface's own layers remain: its curtain, its crossfade layer and its guides.
-        #expect(live.inset.sublayers?.count == 3)
+        // Only the surface's own layers remain: its curtain, its crossfade layer, its lamp and its guides.
+        #expect(live.inset.sublayers?.count == 4)
         #expect(live.inset.sublayers?.contains { $0 is GuidesLayer } == true)
         #expect(tree(renderer, on: live) == nil)
     }

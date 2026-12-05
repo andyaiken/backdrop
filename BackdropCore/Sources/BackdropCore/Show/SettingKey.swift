@@ -151,8 +151,8 @@ public enum SettingKey: String, CaseIterable, Codable, Sendable {
         case .columns: "How many glyphs across the rain is. Fewer makes bigger glyphs, and a bigger message. A line of the message longer than this widens the rain to fit."
         case .density: "How much of the time each column has a streak falling in it. Low is a light drizzle; high fills the picture."
         case .streak: "How many glyphs long a streak is, on average, from its bright head to the tip of its fading tail. Each streak is a little longer or shorter than this."
-        case .transition: "How the stage changes to this cue: a fade through black, a crossfade from the cue before, a wipe across it from one side or corner, or a snap."
-        case .fade: "How long each half of a fade takes: out, then in. A crossfade or a wipe takes this long in all."
+        case .transition: "How the stage changes to this cue: a fade through black, a crossfade from the cue before, a wipe across it from one side or corner, an old slide projector changing slides, or a snap."
+        case .fade: "How long each half of a fade takes: out, then in. A crossfade or a wipe takes this long in all; a slide takes this long going out, and again coming in."
         case .wipeFrom: "The side or corner of the stage a wipe starts from. The new cue is uncovered from there, and the old picture wiped off ahead of it."
         }
     }
@@ -210,7 +210,7 @@ public enum SettingKey: String, CaseIterable, Codable, Sendable {
         case .columns: .slider(SettingRange.cascadeColumns, step: 2)
         case .density: .slider(SettingRange.cascadeDensity, step: 5)
         case .streak: .slider(SettingRange.cascadeStreak, step: 1)
-        case .transition: .choice(["Fade through black", "Snap", "Crossfade", "Wipe"])
+        case .transition: .choice(["Fade through black", "Snap", "Crossfade", "Wipe", "Slide projector"])
         case .wipeFrom: .choice(["Left", "Right", "Top", "Bottom", "Top left", "Top right", "Bottom left", "Bottom right"])
         case .fade: .slider(SettingRange.fadeMs, step: 100)
         }
@@ -264,7 +264,7 @@ public enum SettingKey: String, CaseIterable, Codable, Sendable {
         case .bars: [SettingValue.bars(.letters), .bars(.digraphs)][safe: index]
         case .context: [SettingValue.context(.none), .context(.dim), .context(.desaturate), .context(.spotlight)][safe: index]
         case .push: [SettingValue.push(.still), .push(.push), .push(.travel)][safe: index]
-        case .transition: [SettingValue.style(.fade), .style(.snap), .style(.crossfade), .style(.wipe)][safe: index]
+        case .transition: [SettingValue.style(.fade), .style(.snap), .style(.crossfade), .style(.wipe), .style(.slide)][safe: index]
         case .wipeFrom: [SettingValue.edge(.left), .edge(.right), .edge(.top), .edge(.bottom),
                          .edge(.topLeft), .edge(.topRight), .edge(.bottomLeft), .edge(.bottomRight)][safe: index]
         default: nil
@@ -333,6 +333,7 @@ public enum SettingKey: String, CaseIterable, Codable, Sendable {
             case .snap: "snap"
             case .crossfade: "crossfade"
             case .wipe: "wipe"
+            case .slide: "slide projector"
             }
         case (_, .edge(let edge)):
             switch edge {

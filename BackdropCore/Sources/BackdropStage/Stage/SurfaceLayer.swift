@@ -85,6 +85,53 @@ public final class SurfaceLayer: StillLayer {
 
     private let dissolveLayer = StillLayer()
 
+    /// Where a slide projector's change has got to. See `Slide`.
+    public var slide = Slide() {
+        didSet { if slide != oldValue { updateSlide() } }
+    }
+
+    /// A slide projector changing slides. The old picture, held as the
+    /// dissolve's still, is pushed off to the left; the stage behind it is
+    /// the lamp's warm light; then the live picture comes in from the left
+    /// over the lamp.
+    public struct Slide: Equatable, Sendable {
+        /// How far the old picture has gone off to the left: 0 is still in
+        /// place, 1 is gone.
+        public var outgoing: Double
+        /// The lamp's light behind the pictures: 0 is off, 1 is full.
+        public var lamp: Double
+        /// How far the live picture still has to come in from the left: 1 is
+        /// wholly off the stage, 0 is in place.
+        public var incoming: Double
+
+        public init(outgoing: Double = 0, lamp: Double = 0, incoming: Double = 0) {
+            self.outgoing = outgoing
+            self.lamp = lamp
+            self.incoming = incoming
+        }
+    }
+
+    private let lampLayer = LampLayer()
+    private let lampMask = StillLayer()
+
+    /// Moves the live picture by shifting everything in the inset, and the
+    /// layers that are not the picture back again, so they stay put.
+    private func updateSlide() {
+        let w = inset.bounds.width, h = inset.bounds.height
+        let pull = CGFloat(slide.incoming) * w
+        let undo = CATransform3DMakeTranslation(pull, 0, 0)
+        inset.sublayerTransform = CATransform3DMakeTranslation(-pull, 0, 0)
+        for layer in [curtainLayer, lampLayer, guides] { layer.transform = undo }
+        dissolveLayer.transform = CATransform3DMakeTranslation(pull - CGFloat(slide.outgoing) * w, 0, 0)
+        lampLayer.opacity = Float(slide.lamp)
+        // A still of the stage is clear where the stage is black. A slide is
+        // film, so the old one stops the lamp everywhere, black and all.
+        dissolveLayer.backgroundColor = slide.lamp > 0 ? CGColor(gray: 0, alpha: 1) : nil
+        // The lamp sits above the live picture, so it shows only to the
+        // right of it, where the new slide has yet to cover.
+        lampMask.frame = CGRect(x: w - pull, y: 0, width: pull, height: h)
+    }
+
     /// The picture the inset shows now, for a crossfade to fade out. Taken
     /// from the layers themselves, which cannot see a Metal layer; a renderer
     /// that draws on one hands over its own image instead (see `Snapshots`).
@@ -150,6 +197,14 @@ public final class SurfaceLayer: StillLayer {
         dissolveLayer.zPosition = 900
         dissolveLayer.contentsGravity = .resize
         inset.addSublayer(dissolveLayer)
+        // Over the live picture, under the old one sliding away.
+        lampLayer.opacity = 0
+        lampLayer.zPosition = 850
+        lampMask.backgroundColor = CGColor(gray: 1, alpha: 1)
+        lampLayer.mask = lampMask
+        // Below the old picture in drawing order as well as in depth, so a
+        // rendered copy of the stage stacks them as the screen does.
+        inset.insertSublayer(lampLayer, below: dissolveLayer)
         guides.isHidden = true
         guides.zPosition = 2000
         inset.addSublayer(guides)
@@ -170,6 +225,8 @@ public final class SurfaceLayer: StillLayer {
         inset.frame = geometry.insetRect(in: bounds.size).flipped(within: bounds.height)
         curtainLayer.frame = inset.bounds
         dissolveLayer.frame = inset.bounds
+        lampLayer.frame = inset.bounds
+        updateSlide()
         if wipeEdge != nil { updateWipeMask() }
         guides.frame = inset.bounds
         guides.layoutLines()
@@ -191,6 +248,33 @@ public final class SurfaceLayer: StillLayer {
         fade.duration = Self.blackoutDuration
         fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         inset.add(fade, forKey: "blackout")
+    }
+}
+
+/// A projector lamp shining on an empty gate: a warm, bright centre falling
+/// away to a dimmer, browner warm at the edges.
+final class LampLayer: CAGradientLayer {
+    override init() {
+        super.init()
+        type = .radial
+        startPoint = CGPoint(x: 0.5, y: 0.5)
+        endPoint = CGPoint(x: 1.05, y: 1.1)
+        colors = [CGColor(srgbRed: 1, green: 0.97, blue: 0.89, alpha: 1),
+                  CGColor(srgbRed: 0.98, green: 0.9, blue: 0.73, alpha: 1),
+                  CGColor(srgbRed: 0.7, green: 0.55, blue: 0.36, alpha: 1)]
+        locations = [0, 0.5, 1]
+    }
+
+    override init(layer: Any) {
+        super.init(layer: layer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func action(forKey event: String) -> (any CAAction)? {
+        nil
     }
 }
 

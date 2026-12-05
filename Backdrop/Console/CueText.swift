@@ -59,6 +59,7 @@ enum CueText {
         case .fade: "fade " + length
         case .crossfade: "crossfade " + length
         case .wipe: "wipe from " + SettingKey.wipeFrom.format(.edge(transition.wipeFrom)) + " " + length
+        case .slide: "slide " + length
         }
     }
 

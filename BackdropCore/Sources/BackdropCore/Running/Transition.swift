@@ -13,6 +13,11 @@ public enum TransitionStyle: String, Codable, CaseIterable, Sendable {
     /// the old picture wiped off the stage ahead of it. Depends on the
     /// outgoing cue, as a crossfade does.
     case wipe
+    /// An old slide projector: the old picture slides off to the left,
+    /// leaving the warm light of the lamp, then the new cue slides in from
+    /// the left and starts as it arrives. Each slide takes the fade length,
+    /// with a beat of lamp between.
+    case slide
 }
 
 /// The side or corner of the stage a wipe starts from.
@@ -61,7 +66,8 @@ public enum WipeEdge: String, Codable, CaseIterable, Sendable {
 /// The transition into a cue.
 public struct Transition: Codable, Equatable, Sendable {
     public var style: TransitionStyle
-    /// The length of each fade: out, then in; or of a whole crossfade. Unused by a snap.
+    /// The length of each fade: out, then in; or of a whole crossfade; or of
+    /// each slide, out and in. Unused by a snap.
     public var fadeMs: Int
     /// Where a wipe starts from. Unused by the other styles.
     public var wipeFrom: WipeEdge
