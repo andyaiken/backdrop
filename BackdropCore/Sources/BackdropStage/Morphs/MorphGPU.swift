@@ -104,9 +104,14 @@ final class MorphGPU {
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         var vertices = vertices
         var mix = Float(mix)
-        let indexes = indices.map { UInt16($0) }
+        // 32-bit: a mesh past 65,535 vertices would trap a 16-bit conversion.
+        guard indices.allSatisfy({ $0 >= 0 && $0 < vertices.count }) else {
+            encoder.endEncoding()
+            return
+        }
+        let indexes = indices.map { UInt32($0) }
         guard let vertexBuffer = device.makeBuffer(bytes: &vertices, length: MemoryLayout<MorphVertex>.stride * vertices.count),
-              let indexBuffer = device.makeBuffer(bytes: indexes, length: MemoryLayout<UInt16>.stride * indexes.count) else {
+              let indexBuffer = device.makeBuffer(bytes: indexes, length: MemoryLayout<UInt32>.stride * indexes.count) else {
             encoder.endEncoding()
             return
         }
@@ -116,7 +121,7 @@ final class MorphGPU {
         encoder.setFragmentTexture(second, index: 1)
         encoder.setFragmentSamplerState(sampler, index: 0)
         encoder.setFragmentBytes(&mix, length: MemoryLayout<Float>.size, index: 0)
-        encoder.drawIndexedPrimitives(type: .triangle, indexCount: indexes.count, indexType: .uint16, indexBuffer: indexBuffer, indexBufferOffset: 0)
+        encoder.drawIndexedPrimitives(type: .triangle, indexCount: indexes.count, indexType: .uint32, indexBuffer: indexBuffer, indexBufferOffset: 0)
         encoder.endEncoding()
         if let drawable { buffer.present(drawable) }
         buffer.commit()

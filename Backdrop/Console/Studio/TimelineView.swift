@@ -394,7 +394,9 @@ final class TimelineView: NSView {
     /// A drag of `delta` frames from where it started, turned into the
     /// setting's value, snapped to its step and kept in its range.
     private func drag(_ target: Hit, by delta: Double, original: SettingValue?, timeline: CueTimeline) {
-        let frames = Int(delta.rounded())
+        // A plot squeezed to nothing mid-drag makes the delta infinite.
+        guard delta.isFinite else { return }
+        let frames = Int(min(max(delta, -1e6), 1e6).rounded())
         let clock = timeline.clockMs
         if target.row.part == .then {
             let length = max(0, target.span.end - target.span.start + frames)

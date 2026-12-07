@@ -78,7 +78,9 @@ extension ContinueMode: Codable {
 
     public init(from decoder: Decoder) throws {
         func ms(_ seconds: Double) -> Int {
-            Swift.min(Swift.max(0, Int((seconds * 1000).rounded())), Self.longest)
+            // Clamped before converting: a hand-edited 1e300 would trap Int().
+            guard seconds.isFinite else { return 0 }
+            return Int((Swift.min(Swift.max(0, seconds), Double(Self.longest) / 1000) * 1000).rounded())
         }
         if let c = try? decoder.container(keyedBy: CodingKeys.self) {
             if let seconds = try c.decodeIfPresent(Double.self, forKey: .finished) {

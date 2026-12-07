@@ -169,8 +169,9 @@ Backdrop/                    the app: AppKit windows, menus, documents
   Projector/                 the projector window and display handling
   ShowControl/               MIDI Show Control and OSC from other machines
   Intents/                   Shortcuts' actions, and shows in Spotlight
-  Debug/                     the snapshot, document-check and show-control-check
-                             launch tools
+  Debug/                     the launch tools: snapshots, the document, show
+                             control, media and Shortcuts checks, and the
+                             App Store assets
   AppIcon.icon               the app icon, an Icon Composer document
 QuickLook/                   the Quick Look extensions, each a few lines around
   Thumbnail/                 BackdropStage: Finder's thumbnail of a show
@@ -182,6 +183,7 @@ BackdropCore/                a Swift package with two libraries
     Decryption/ Anagrams/    one folder per kind of cue that has a model
     Images/ Morphs/ Maps/
     Keypad/ Cascade/
+    Conversation/
     ShowControl/             OSC and MSC messages, and what they ask of the show
     Support/                 colour, random numbers, rounding, small helpers
   Sources/BackdropStage      the renderers and the show controller; no windows
@@ -189,6 +191,7 @@ BackdropCore/                a Swift package with two libraries
     Decryption/ Anagrams/    one folder per kind of cue: its renderer, and
     Images/ Morphs/ Maps/    its layout and drawing where they need their own
     Keypad/ Cascade/ Text/ Video/
+    Feed/ SMS/ Conversation/
     Blank/
     Printing/                the printed cue sheet
   Tests/                     tests for both, including recorded outputs
@@ -199,7 +202,7 @@ The code is in three layers:
 - **BackdropCore** is plain logic: the cue and show model, the cipher and decryption reveal, anagram matching, tile schedules, numbering, the playhead, the tick clock, the `.backdrop` package format and the cue sheet rows. Its tests compare its output exactly against recorded outputs.
 - **BackdropStage** paints cues into Core Animation layer trees and runs the show. Its pieces:
   - `SurfaceLayer`: a surface to paint into.
-  - One renderer per cue kind: `TitleRenderer`, `AnagramRenderer`, `ImageRenderer`, `LayeredRenderer`, `MorphRenderer`, `MapRenderer`, `KeypadRenderer`, `CascadeRenderer`, `TextRenderer`, `VideoRenderer` and `BlankRenderer`, all conforming to `CueRenderer`. `MorphRenderer` draws with Metal; it and `MapRenderer` conform to `PaintsBetweenFrames`, so they paint on every display refresh. `AnagramRenderer`, `LayeredRenderer`, `MorphRenderer`, `MapRenderer`, `KeypadRenderer` and `CascadeRenderer` also conform to `WaitsForGO`, because an anagram cue can stop partway for GO, a layered image cue brings on each layer at a GO, a morph cue of several pictures waits before each stage, a map cue's dot at each stop, a keypad cue before each stage of keying, and a cascade cue's message can wait for one. A cascade's rain keeps falling while it waits, so it never tells the runner to rest the clock. `CascadeRenderer` also conforms to `KeepsMoving`: rain with no message never finishes, so put up finished, as in edit mode or after a crash, it carries on falling rather than freezing on one frame.
+  - One renderer per cue kind: `TitleRenderer`, `AnagramRenderer`, `ImageRenderer`, `LayeredRenderer`, `MorphRenderer`, `MapRenderer`, `KeypadRenderer`, `CascadeRenderer`, `SMSRenderer`, `ConversationRenderer`, `TextRenderer`, `VideoRenderer`, `FeedRenderer` and `BlankRenderer`, all conforming to `CueRenderer`. `MorphRenderer` draws with Metal; it, `TitleRenderer`, `MapRenderer`, `SMSRenderer` and `ConversationRenderer` conform to `PaintsBetweenFrames`, so they paint on every display refresh. `AnagramRenderer`, `LayeredRenderer`, `MorphRenderer`, `MapRenderer`, `KeypadRenderer`, `CascadeRenderer`, `SMSRenderer` and `ConversationRenderer` also conform to `WaitsForGO`, because an anagram cue can stop partway for GO, a layered image cue brings on each layer at a GO, a morph cue of several pictures waits before each stage, a map cue's dot at each stop, a keypad cue before each stage of keying, a cascade cue's message can wait for one, a message cue can move its status on at each GO, and a conversation cue waits before each stage of its script. A cascade's rain keeps falling while it waits, so it never tells the runner to rest the clock. `CascadeRenderer` also conforms to `KeepsMoving`: rain with no message never finishes, so put up finished, as in edit mode or after a crash, it carries on falling rather than freezing on one frame.
   - `StageRunner`: drives the renderers on every tick.
   - `ShowController`: the keys, the playhead, modes and editing.
   - `ProjectorState`, in [ProjectorPlacement.swift](BackdropCore/Sources/BackdropStage/Stage/ProjectorPlacement.swift): where the projector window goes.
@@ -223,9 +226,9 @@ Every kind of cue keeps its code in a folder of its own name in each library, so
 
 `TickClock` counts logical frames. A display link samples it, from the projector's screen when the projector is open and from the console's otherwise, and `StageRunner.tick` asks the live renderer to paint that frame.
 
-The projector window and the console's live preview are both surfaces. A renderer paints every surface from one shared plan, so any randomness is rolled once per frame and the two surfaces never disagree. Only `VideoRenderer` treats the two differently: the preview shows a poster and a position readout instead of a second player.
+The projector window and the console's live preview are both surfaces. A renderer paints every surface from one shared plan, so any randomness is rolled once per frame and the two surfaces never disagree. Only `VideoRenderer` and `FeedRenderer` treat the two differently. The video preview shows a poster and a position readout instead of a second player. The feed shows the same camera on both, with a readout of the feed's state on the preview.
 
-`ShowController` owns the `Playhead`. Its model is standby and live: only GO puts a cue on stage, and a cue marked to follow fires when the one before it settles. An anagram, morph or map cue set to advance on GO waits partway, and each GO it waits for is a step that can stand by like a cue, with a cue point of its own: in edit mode, stand the GO by and the Inspector's cue point field edits it. Advance and Pause are settings on each cue, shared by all these kinds: on a morph, either GO choice waits for GO before each stage, and on a map before the dot leaves for each stop. GO on a step of the live cue carries it on there, or straight there, forward or back; GO on a step of another cue fires that cue at that step, with the steps before it already done.
+`ShowController` owns the `Playhead`. Its model is standby and live: only GO puts a cue on stage, and a cue marked to follow fires when the one before it settles. A cue set to advance on GO, such as an anagram, morph or map cue, waits partway, and each GO it waits for is a step that can stand by like a cue, with a cue point of its own: in edit mode, stand the GO by and the Inspector's cue point field edits it. Advance and Pause are settings on each cue, shared by all these kinds: on a morph, either GO choice waits for GO before each stage, and on a map before the dot leaves for each stop. GO on a step of the live cue carries it on there, or straight there, forward or back; GO on a step of another cue fires that cue at that step, with the steps before it already done.
 
 In edit mode, every change goes through `ShowController.edit`. That makes it one undo step, and slider drags are merged into a single step. If the cue on stage is affected, it is redrawn in its finished state.
 
@@ -249,7 +252,7 @@ cd BackdropCore && BACKDROP_SNAPSHOTS=/tmp/stage swift test
 
 ### Recorded outputs
 
-The JSON files in `BackdropCore/Tests/BackdropCoreTests/Fixtures/` are known-good outputs: cipher text, reveal timing, tile schedules and numbering, each from a seeded run. The tests replay the same seeds with `SeededRandom` and compare exactly, so anything that would change what the audience sees fails a test. If a change to one of them is deliberate, update the recorded values with it.
+The JSON files in `BackdropCore/Tests/BackdropCoreTests/Fixtures/` are known-good outputs, such as cipher text, reveal timing, tile schedules, timelines and numbering, each from a seeded run. The tests replay the same seeds with `SeededRandom` and compare exactly, so anything that would change what the audience sees fails a test. If a change to one of them is deliberate, update the recorded values with it.
 
 ## Debug tools
 

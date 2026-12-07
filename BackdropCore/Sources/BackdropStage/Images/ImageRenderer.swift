@@ -299,7 +299,8 @@ public final class ImageRenderer: CueRenderer, ReportsProblems {
         ctx.interpolationQuality = .none
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         // Bitmap memory holds the top row first.
-        let bytes = Array(UnsafeBufferPointer(start: ctx.data!.assumingMemoryBound(to: UInt8.self), count: w * h * 4))
+        guard let data = ctx.data else { return Array(repeating: Palette.slate, count: columns * rows) }
+        let bytes = Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: w * h * 4))
         let averages = TileFaces.blockAverages(rgba: bytes, width: w, height: h, columns: columns, rows: rows)
         return stride(from: 0, to: averages.count - 3, by: 4).map { RGB(averages[$0], averages[$0 + 1], averages[$0 + 2]) }
     }

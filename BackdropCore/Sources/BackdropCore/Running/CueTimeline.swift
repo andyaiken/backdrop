@@ -195,7 +195,8 @@ public struct CueTimeline: Codable, Equatable, Sendable {
             parts = [end]
 
         case .video:
-            let end = clipSeconds.map { frames(Int($0 * 1000)) } ?? 0
+            // A clip's length can be indefinite, which is not a number.
+            let end = clipSeconds.flatMap { $0.isFinite && $0 > 0 ? frames(Int(min($0, 86_400) * 1000)) : nil } ?? 0
             if end > 0 { tracks.append(Track(name: "Clip", spans: [Span(start: 0, end: end, label: "plays")])) }
             parts = [end]
 

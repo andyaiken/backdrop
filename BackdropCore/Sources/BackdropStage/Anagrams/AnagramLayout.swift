@@ -148,7 +148,9 @@ struct AnagramLayout {
             CTRunGetGlyphs(run, CFRange(), &glyphs)
             CTRunGetPositions(run, CFRange(), &positions)
             CTRunGetStringIndices(run, CFRange(), &indices)
-            let runFont = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName as String].map { $0 as! CTFont } ?? font
+            // Checked before the cast: a forced cast of the wrong CF type traps.
+            let attribute = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName as String] as CFTypeRef?
+            let runFont = attribute.flatMap { CFGetTypeID($0) == CTFontGetTypeID() ? ($0 as! CTFont) : nil } ?? font
             CTFontGetAdvancesForGlyphs(runFont, .horizontal, glyphs, &advances, n)
             for k in 0..<n {
                 // A glyph's own width, without the tracking set after it.

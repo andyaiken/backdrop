@@ -23,14 +23,16 @@ public struct RGB: Hashable, Sendable {
     public init?(hex: String) {
         var digits = Substring(hex.trimmingCharacters(in: .whitespaces))
         if digits.hasPrefix("#") { digits = digits.dropFirst() }
-        guard digits.allSatisfy(\.isHexDigit) else { return nil }
+        // ASCII only: `isHexDigit` also takes full-width digits, which
+        // `UInt32(_:radix:)` refuses.
+        guard digits.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
         let expanded: String
         switch digits.count {
         case 3: expanded = digits.map { "\($0)\($0)" }.joined()
         case 6: expanded = String(digits)
         default: return nil
         }
-        let v = UInt32(expanded, radix: 16)!
+        guard let v = UInt32(expanded, radix: 16) else { return nil }
         self.init(UInt8(v >> 16 & 0xFF), UInt8(v >> 8 & 0xFF), UInt8(v & 0xFF))
     }
 }
@@ -78,11 +80,11 @@ public enum CSSColour {
     }
 
     private static func parseHex(_ digits: Substring) -> RGB? {
-        guard digits.allSatisfy(\.isHexDigit) else { return nil }
+        guard digits.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
         let chars = Array(digits)
         func channel(_ i: Int, width: Int) -> Double {
             let text = width == 1 ? String([chars[i], chars[i]]) : String(chars[i..<i + 2])
-            return Double(UInt8(text, radix: 16)!)
+            return Double(UInt8(text, radix: 16) ?? 0)
         }
         switch chars.count {
         case 3, 4:

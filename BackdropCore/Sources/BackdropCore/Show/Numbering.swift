@@ -25,17 +25,20 @@ extension Show {
             seen[key, default: []].append(cue.id)
         }
         return order.compactMap { key in
-            let ids = seen[key]!
-            guard ids.count > 1 else { return nil }
-            return (self[ids[0]]!.number.trimmingCharacters(in: .whitespacesAndNewlines), ids)
+            guard let ids = seen[key], ids.count > 1, let first = self[ids[0]] else { return nil }
+            return (first.number.trimmingCharacters(in: .whitespacesAndNewlines), ids)
         }
     }
 
     /// The number Add Cue gives a cue inserted after `index` (nil for none
     /// selected). Nil means leave it empty for the operator to type.
     public func numberForInsertion(after index: Int?) -> String? {
-        guard let index, index < cues.count - 1 else {
-            return String(Int(highestNumber().rounded(.down)) + 1)
+        guard let index, cues.indices.contains(index), index < cues.count - 1 else {
+            // A number typed as 99999999999999999999 is past what Int holds:
+            // leave the new cue's number for the operator.
+            let highest = highestNumber().rounded(.down)
+            guard highest.isFinite, highest < 1e15 else { return nil }
+            return String(Int(highest) + 1)
         }
         return Self.number(between: cues[index].number, and: cues[index + 1].number)
     }
@@ -46,7 +49,7 @@ extension Show {
     public mutating func insert(_ cue: Cue, after index: Int?) -> Int {
         var cue = cue
         cue.number = numberForInsertion(after: index) ?? ""
-        let position = index.map { $0 + 1 } ?? cues.count
+        let position = index.map { min(max($0 + 1, 0), cues.count) } ?? cues.count
         cues.insert(cue, at: position)
         return position
     }

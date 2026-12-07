@@ -134,8 +134,10 @@ public struct MapReference: Codable, Equatable, Sendable {
     public func coordinates(of p: PicturePoint) -> (latitude: Double, longitude: Double)? {
         let dx = b.at.x - a.at.x, dy = b.at.y - a.at.y
         guard abs(dx) > 1e-6, abs(dy) > 1e-6 else { return nil }
-        return (a.latitude + (p.y - a.at.y) / dy * (b.latitude - a.latitude),
-                a.longitude + (p.x - a.at.x) / dx * (b.longitude - a.longitude))
+        let latitude = a.latitude + (p.y - a.at.y) / dy * (b.latitude - a.latitude)
+        let longitude = a.longitude + (p.x - a.at.x) / dx * (b.longitude - a.longitude)
+        guard latitude.isFinite, longitude.isFinite else { return nil }
+        return (latitude, longitude)
     }
 
     /// As the screen shows them, always the same width so the readout never

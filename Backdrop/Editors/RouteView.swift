@@ -289,10 +289,10 @@ private struct Inspector: View {
                 if let known {
                     HStack {
                         CommitField(label: "Lat", value: String(known.latitude), placeholder: "51.5") { text in
-                            model.setReference(anchor, latitude: Double(text), longitude: nil)
+                            model.setReference(anchor, latitude: Double(text).flatMap { $0.isFinite ? min(max($0, -90), 90) : nil }, longitude: nil)
                         }
                         CommitField(label: "Long", value: String(known.longitude), placeholder: "-0.12") { text in
-                            model.setReference(anchor, latitude: nil, longitude: Double(text))
+                            model.setReference(anchor, latitude: nil, longitude: Double(text).flatMap { $0.isFinite ? min(max($0, -180), 180) : nil })
                         }
                     }
                 }

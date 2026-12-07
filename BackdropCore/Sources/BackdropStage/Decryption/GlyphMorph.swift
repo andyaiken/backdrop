@@ -64,6 +64,7 @@ final class GlyphMorph {
         case .field(let a, let b):
             // Steps fine enough not to show, so a shape once worked out is
             // kept for every surface and every refresh that lands on it.
+            let amount = amount.isFinite ? min(max(amount, 0), 1) : 0
             let step = Int((amount * Double(Self.fieldSteps)).rounded())
             let key = FieldKey(pair: pair, step: step)
             if let path = fieldShapes[key] { return path }
@@ -367,9 +368,15 @@ final class GlyphMorph {
         if let field = fields[c] { return field }
         let nx = columns, ny = rows, n = nx * ny
         // The glyph drawn, smoothed at its edges, one pixel to a grid point,
-        // rows from the top as a bitmap keeps them.
-        let ctx = CGContext(data: nil, width: nx, height: ny, bitsPerComponent: 8, bytesPerRow: 0,
-                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        // rows from the top as a bitmap keeps them. A font with none of the
+        // reveal's glyphs leaves no box to draw in: an empty field, which
+        // draws nothing, rather than a crash.
+        guard nx > 0, ny > 0,
+              let ctx = CGContext(data: nil, width: nx, height: ny, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
+              let data = ctx.data else {
+            return Field(values: [], soft: [], inside: 0)
+        }
         ctx.setFillColor(gray: 0, alpha: 1)
         ctx.fill(CGRect(x: 0, y: 0, width: nx, height: ny))
         ctx.scaleBy(x: 1 / Self.spacing, y: 1 / Self.spacing)
@@ -378,7 +385,7 @@ final class GlyphMorph {
         ctx.setFillColor(gray: 1, alpha: 1)
         ctx.fillPath()
         let stride = ctx.bytesPerRow
-        let bytes = ctx.data!.bindMemory(to: UInt8.self, capacity: stride * ny)
+        let bytes = data.bindMemory(to: UInt8.self, capacity: stride * ny)
         // How much of each pixel the glyph covers, rows turned to run up from
         // the bottom, as the grid's do.
         let cover = UnsafeMutablePointer<Float>.allocate(capacity: n), squared = UnsafeMutablePointer<Double>.allocate(capacity: n)
@@ -505,6 +512,7 @@ final class GlyphMorph {
     /// inside, moved so as much is inside as the two glyphs' sizes mixed.
     private func fieldShape(_ a: Field, _ b: Field, _ t: Float) -> CGPath {
         let nx = columns, ny = rows, n = nx * ny
+        guard n > 0, a.values.count == n, b.values.count == n, a.soft.count == n, b.soft.count == n else { return CGMutablePath() }
         let mix = UnsafeMutablePointer<Float>.allocate(capacity: n), soft = UnsafeMutablePointer<Float>.allocate(capacity: n)
         defer {
             mix.deallocate()
@@ -533,7 +541,12 @@ final class GlyphMorph {
         let histogram = UnsafeMutablePointer<Int>.allocate(capacity: bins)
         histogram.initialize(repeating: 0, count: bins)
         defer { histogram.deallocate() }
-        for k in 0..<n { histogram[min(bins - 1, Int((values[k] - lo) / width))] += 1 }
+        for k in 0..<n {
+            // Kept inside the histogram whatever the value: these are raw
+            // buffers, where an index out of range writes over memory.
+            let bin = (values[k] - lo) / width
+            histogram[bin.isFinite ? min(bins - 1, max(0, Int(bin))) : 0] += 1
+        }
         var below: Float = 0
         for k in 0..<bins {
             let count = Float(histogram[k])

@@ -71,6 +71,14 @@ extension Show: Codable {
         guard version <= Self.formatVersion else { throw ShowFormatError.newerVersion(version) }
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
         cues = try c.decodeIfPresent([Cue].self, forKey: .cues) ?? []
+        // Two cues with one id, as copying a cue by hand in show.json makes,
+        // would be one cue to everything that finds cues by id: the second
+        // gets an id of its own.
+        var ids = Set<UUID>()
+        for i in cues.indices where !ids.insert(cues[i].id).inserted {
+            cues[i].id = UUID()
+            ids.insert(cues[i].id)
+        }
         settings = try c.decodeIfPresent(ShowSettings.self, forKey: .settings) ?? .init()
         // Only shows from before version 3 carry `follows`.
         if version < 3 { try migrateFollows(from: c) }

@@ -16,7 +16,8 @@ enum LayerImages {
                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return nil }
         ctx.interpolationQuality = .medium
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-        let bytes = ctx.data!.assumingMemoryBound(to: UInt8.self)
+        guard let data = ctx.data else { return nil }
+        let bytes = data.assumingMemoryBound(to: UInt8.self)
         var minX = w, minY = h, maxX = -1, maxY = -1
         // Memory holds the top row first.
         for y in 0..<h {

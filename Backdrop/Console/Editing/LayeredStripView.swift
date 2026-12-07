@@ -316,9 +316,10 @@ private struct LayerDetails: View {
 
     private func commit() {
         let cue = cuePoint.trimmingCharacters(in: .whitespaces), exit = exitCuePoint.trimmingCharacters(in: .whitespaces)
-        let numbers = frame.map { Double($0.trimmingCharacters(in: .whitespaces)) }
-        let rect: PictureRect? = numbers.allSatisfy({ $0 != nil }) && numbers.count == 4
-            ? PictureRect(x: numbers[0]! / 100, y: numbers[1]! / 100, width: numbers[2]! / 100, height: numbers[3]! / 100).clamped : nil
+        // Double() reads "nan" and "inf" too: only real numbers count.
+        let numbers = frame.compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }.filter(\.isFinite)
+        let rect: PictureRect? = numbers.count == 4 && frame.count == 4
+            ? PictureRect(x: numbers[0] / 100, y: numbers[1] / 100, width: numbers[2] / 100, height: numbers[3] / 100).clamped : nil
         guard cue != layer.cuePoint || exit != layer.exitCuePoint || rect != layer.frame else { return }
         state.onChange(index, "Change Layer Cue Points") { l in
             l.cuePoint = cue

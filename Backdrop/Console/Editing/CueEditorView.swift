@@ -291,7 +291,9 @@ struct CueEditorView: View {
     private func commitSeconds(_ text: String, on cue: Cue) {
         guard let seconds = Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)),
               seconds.isFinite else { return }
-        let ms = min(max(0, Int((seconds * 10).rounded()) * 100), ContinueMode.longest)
+        // Clamped before converting: 1e20 typed here would trap Int().
+        let capped = min(max(seconds, 0), Double(ContinueMode.longest) / 1000)
+        let ms = min(Int((capped * 10).rounded()) * 100, ContinueMode.longest)
         typing("Change Continue Wait") { c in
             switch c.continueMode {
             case .whenFinished: c.continueMode = .whenFinished(waitMs: ms)

@@ -11,9 +11,11 @@ public struct PicturePoint: Hashable, Sendable {
         self.y = y
     }
 
-    /// Pulled onto the picture if it is off it.
+    /// Pulled onto the picture if it is off it. Not a number, which
+    /// `min` and `max` let through, goes to the middle.
     public var clamped: PicturePoint {
-        PicturePoint(x: min(max(x, 0), 1), y: min(max(y, 0), 1))
+        func onto(_ v: Double) -> Double { v.isNaN ? 0.5 : min(max(v, 0), 1) }
+        return PicturePoint(x: onto(x), y: onto(y))
     }
 
     func mix(_ other: PicturePoint, _ t: Double) -> PicturePoint {
@@ -27,6 +29,9 @@ extension PicturePoint: Codable {
         var c = try decoder.unkeyedContainer()
         x = try c.decode(Double.self)
         y = try c.decode(Double.self)
+        // Every point is placed on its picture; a hand-edited one far off it
+        // would put infinities into the stage's geometry.
+        self = clamped
     }
 
     public func encode(to encoder: Encoder) throws {

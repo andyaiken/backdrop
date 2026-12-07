@@ -74,6 +74,11 @@ public struct OSCMessage: Equatable, Sendable {
     /// truncated or garbled packet is refused rather than misread.
     private struct Reader {
         var bytes: ArraySlice<UInt8>
+        /// Bundles this one is inside. Anything from the network is
+        /// untrusted: a packet of bundles nested thousands deep would
+        /// otherwise recurse until the stack ran out.
+        var depth = 0
+        static let deepest = 8
 
         mutating func packet() -> [OSCMessage]? {
             if bytes.first == UInt8(ascii: "#") { return bundle() }
@@ -83,11 +88,11 @@ public struct OSCMessage: Equatable, Sendable {
         /// `#bundle`, a time tag, then elements, each preceded by its size.
         /// The time tag is ignored: everything is done as it arrives.
         private mutating func bundle() -> [OSCMessage]? {
-            guard string() == "#bundle", take(8) != nil else { return nil }
+            guard depth < Self.deepest, string() == "#bundle", take(8) != nil else { return nil }
             var messages: [OSCMessage] = []
             while !bytes.isEmpty {
                 guard let size = int32(), size >= 0, let element = take(Int(size)) else { return nil }
-                var inner = Reader(bytes: element)
+                var inner = Reader(bytes: element, depth: depth + 1)
                 guard let found = inner.packet() else { return nil }
                 messages += found
             }

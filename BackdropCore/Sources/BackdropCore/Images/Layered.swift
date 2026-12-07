@@ -157,6 +157,8 @@ public struct PictureRect: Codable, Hashable, Sendable {
 
     /// Pulled onto the picture, and no smaller than a sliver.
     public var clamped: PictureRect {
+        // Not a number, which `min` and `max` let through, is the whole picture.
+        guard x.isFinite, y.isFinite, width.isFinite, height.isFinite else { return PictureRect(x: 0, y: 0, width: 1, height: 1) }
         let w = min(max(width, 0.01), 1), h = min(max(height, 0.01), 1)
         return PictureRect(x: min(max(x, 0), 1 - w), y: min(max(y, 0), 1 - h), width: w, height: h)
     }

@@ -79,7 +79,7 @@ public enum English {
     /// resolves, which is what makes the readout look like cryptanalysis.
     /// Undefined below two letters.
     public static func chiSquared(_ counts: [Int]) -> Double? {
-        precondition(counts.count == 26)
+        guard counts.count == 26 else { return nil }
         let total = counts.reduce(0, +)
         guard total >= 2 else { return nil }
         var x = 0.0

@@ -28,7 +28,10 @@ public struct TickClock: Equatable, Sendable {
         // A microsecond of slack, so a timestamp landing exactly on a tick
         // isn't counted as the frame before it.
         let elapsedMs = max(0, time - start) * 1000 + 0.001
-        return firstFrame + Int((elapsedMs / Double(tickMs)).rounded(.down))
+        let ticks = (elapsedMs / Double(tickMs)).rounded(.down)
+        // A clock that has run for ever is still a frame, not a crash.
+        guard ticks.isFinite else { return firstFrame }
+        return firstFrame + Int(min(ticks, 1e12))
     }
 
     /// A cue has settled once its renderer reports done on a frame at or

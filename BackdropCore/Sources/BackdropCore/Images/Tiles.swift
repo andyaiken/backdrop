@@ -206,7 +206,9 @@ public enum TileFaces {
     ///
     /// - Returns: Four bytes per tile, row by row from the top left.
     public static func blockAverages(rgba: [UInt8], width: Int, height: Int, columns: Int, rows: Int) -> [UInt8] {
-        precondition(rgba.count == width * height * 4 && width % columns == 0 && height % rows == 0)
+        guard columns > 0, rows > 0, rgba.count == width * height * 4, width % columns == 0, height % rows == 0 else {
+            return [UInt8](repeating: 0, count: max(columns, 0) * max(rows, 0) * 4)
+        }
         let bw = width / columns, bh = height / rows
         var out = [UInt8](repeating: 0, count: columns * rows * 4)
         for ty in 0..<rows {

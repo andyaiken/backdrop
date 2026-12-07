@@ -470,7 +470,8 @@ public final class VideoRenderer: CueRenderer, ReportsProblems, ArmsCues, Snapsh
 
     /// m:ss.
     static func clock(_ seconds: Double) -> String {
-        let whole = Int(seconds.rounded(.down))
+        // A clip's length can be indefinite, which is not a number.
+        let whole = seconds.isFinite ? Int(min(max(seconds, 0), 359_999).rounded(.down)) : 0
         return String(format: "%d:%02d", whole / 60, whole % 60)
     }
 
